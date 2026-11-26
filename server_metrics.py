@@ -7,6 +7,7 @@ import json
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import config
@@ -24,10 +25,18 @@ _PERIODS = {
 }
 
 
+@contextmanager
 def _conn():
     c = sqlite3.connect(str(DB_PATH), timeout=15)
     c.row_factory = sqlite3.Row
-    return c
+    try:
+        yield c
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 
 def _columns(c, table):

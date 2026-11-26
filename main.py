@@ -4031,7 +4031,10 @@ def list_files(path: str = ""):
 
     children = list(target.iterdir())
     dirs = [p for p in children if p.is_dir()]
-    sizes = _folder_sizes(dirs)
+    is_root = target == config.OUTPUT_DIR.resolve()
+    # В корне лежат десятки папок по 2000 файлов. du по всему output
+    # занимает секунды и блокирует открытие файлового менеджера.
+    sizes = {} if is_root else _folder_sizes(dirs)
 
     entries = []
     for p in sorted(children, key=lambda x: (not x.is_dir(), x.name.lower())):
@@ -4041,7 +4044,7 @@ def list_files(path: str = ""):
             entries.append({
                 "name": p.name,
                 "is_dir": is_dir,
-                "size": sizes.get(str(p), 0) if is_dir else stat.st_size,
+                "size": sizes.get(str(p)) if is_dir else stat.st_size,
                 "mtime": stat.st_mtime,
             })
         except OSError:
