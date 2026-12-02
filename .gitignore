@@ -29,6 +29,9 @@ cars_jobs.json.tmp
 restyle_jobs.json
 restyle_jobs.json.tmp
 restyle_data/
+api_keys.txt
+generator_api_jobs.json
+generator_api_jobs.json.tmp
 *.json.bak
 stats_history.jsonl
 metrics.db

@@ -36,7 +36,7 @@
               <span class="nav-link-title">Задачи</span>
             </a>
           </li>
-          <li class="nav-item dropdown {% if active in ['single','batch','cars','restyle','video','upscale','thumbs','refs','interior'] %}active{% endif %}">
+          <li class="nav-item dropdown {% if active in ['single','batch','cars','restyle','approvals','video','upscale','thumbs','refs','interior'] %}active{% endif %}">
             <a class="nav-link dropdown-toggle" href="#gen" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="false">
               <span class="nav-link-icon"><i class="ti ti-photo"></i></span>
               <span class="nav-link-title">Генерация изображений</span>
@@ -48,6 +48,7 @@
               <a class="dropdown-item {% if active == 'batch' %}active{% endif %}" href="/batch">Массово по промту</a>
               <a class="dropdown-item {% if active == 'cars' %}active{% endif %}" href="/cars">Тачки</a>
               <a class="dropdown-item {% if active == 'restyle' %}active{% endif %}" href="/restyle">Фотореализация швов</a>
+              <a class="dropdown-item {% if active == 'approvals' %}active{% endif %}" href="/approvals">Визирование</a>
               <a class="dropdown-item {% if active == 'video' %}active{% endif %}" href="/video">Генерация видео</a>
               <a class="dropdown-item {% if active == 'upscale' %}active{% endif %}" href="/upscale">Upscale</a>
               <a class="dropdown-item {% if active == 'thumbs' %}active{% endif %}" href="/thumbs">Генерация миниатюр</a>

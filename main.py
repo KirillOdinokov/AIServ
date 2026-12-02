@@ -38,6 +38,7 @@ import image_search
 import cars_catalog
 import cars_service
 import restyle_service
+import generator_api
 from upscale_store import upscale_store, UpscaleBatch, UpscaleItem
 from generator import generator
 
@@ -74,6 +75,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 or path == "/api/metrics/ingest"
                 or path.startswith("/static")
                 or path.startswith("/public/cars/")
+                or path.startswith("/public/gen/")
+                or path == "/api/v1"
+                or path.startswith("/api/v1/")
                 ):
             return await call_next(request)
         token = request.cookies.get(SESSION_COOKIE)
@@ -131,6 +135,7 @@ def startup():
     llm_queue.resume_all()
     ref_queue.resume_all()
     interior_queue.resume_all()
+    generator_api.start_queued()
 
     # Догружаем незавершённые видео-задачи и продолжаем их дожидаться
     _load_video_jobs()
@@ -3758,6 +3763,104 @@ def video_get(job_id: str):
     return job
 
 
+# ─── Публичный API генератора (для агентов и сайтов) ────────────────────────
+
+def _generator_api_auth(request: Request):
+    name = generator_api.authenticate(request)
+    if not name:
+        raise HTTPException(401, "Неверный или отсутствующий API-ключ")
+    return name
+
+
+@app.get("/api/v1")
+def generator_api_info(request: Request):
+    _generator_api_auth(request)
+    return generator_api.api_info()
+
+
+@app.get("/api/v1/models")
+def generator_api_models(request: Request):
+    _generator_api_auth(request)
+    return generator_api.api_info()
+
+
+@app.post("/api/v1/generate")
+async def generator_api_generate(request: Request):
+    key_name = _generator_api_auth(request)
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Ожидается JSON")
+    try:
+        job = generator_api.create_job(body, key_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return JSONResponse(job, status_code=202)
+
+
+@app.get("/api/v1/jobs")
+def generator_api_jobs(request: Request):
+    key_name = _generator_api_auth(request)
+    return generator_api.list_jobs(key_name=key_name)
+
+
+@app.get("/api/v1/jobs/{job_id}")
+def generator_api_job(job_id: str, request: Request):
+    key_name = _generator_api_auth(request)
+    job = generator_api.get_job(job_id, key_name=key_name)
+    if job is None:
+        raise HTTPException(404, "Задача не найдена")
+    return generator_api.public_job(job)
+
+
+@app.post("/api/v1/jobs/{job_id}/cancel")
+def generator_api_cancel(job_id: str, request: Request):
+    key_name = _generator_api_auth(request)
+    job = generator_api.cancel_job(job_id, key_name=key_name)
+    if job is None:
+        raise HTTPException(404, "Задача не найдена")
+    return job
+
+
+@app.get("/api/approvals")
+def approvals_list():
+    return {
+        "pending": generator_api.pending_jobs(),
+        "recent": generator_api.recent_jobs(40),
+    }
+
+
+@app.post("/api/approvals/{job_id}/approve")
+def approval_approve(job_id: str):
+    job = generator_api.approve_job(job_id)
+    if job is None:
+        raise HTTPException(404, "Заявка не найдена")
+    return job
+
+
+@app.post("/api/approvals/{job_id}/reject")
+def approval_reject(job_id: str):
+    job = generator_api.reject_job(job_id)
+    if job is None:
+        raise HTTPException(404, "Заявка не найдена")
+    return job
+
+
+@app.get("/public/gen/{job_id}/{filename:path}")
+def public_generated_file(job_id: str, filename: str):
+    """Публичная ссылка на результат API-задачи (непредсказуемый job_id)."""
+    job = generator_api.get_job(job_id)
+    if job is None:
+        raise HTTPException(404, "Файл не найден")
+    base = (generator_api.API_DIR / job_id).resolve()
+    target = (base / filename).resolve()
+    if base != target and base not in target.parents:
+        raise HTTPException(404, "Файл не найден")
+    if not target.is_file():
+        raise HTTPException(404, "Файл не найден")
+    return FileResponse(target, headers={"Cache-Control": "public, max-age=86400"})
+
+
 # ─── Публикация на WordPress / WooCommerce ───────────────────────────────────
 
 @app.get("/publish/{job_id}", response_class=HTMLResponse)
@@ -3926,6 +4029,11 @@ def _start_publish(job_id: str, body: dict):
 @app.get("/files", response_class=HTMLResponse)
 def files_page(request: Request):
     return templates.TemplateResponse(request, "files.html", {"active": "files"})
+
+
+@app.get("/approvals", response_class=HTMLResponse)
+def approvals_page(request: Request):
+    return templates.TemplateResponse(request, "approvals.html", {"active": "approvals"})
 
 
 def _resolve_path(rel):
